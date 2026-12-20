@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Temporary runtime & test data
+*.bin
+*.meta
+*.tmp
+*.log
+*.done
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# Note: results/benchmark.csv, results/comparison_plot.png, and
+# pcap/p2p_4peers.pcap are intentionally NOT ignored so deliverables
+# can be tracked and shared between teammates.
