@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>p2p-share — Live Demo & Replay Visualizer</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --panel-2: #162033;
+    --border: #1f2937;
+    --border-bright: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #f43f5e;
+    --purple: #a855f7;
+    --teal: #14b8a6;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  /* Header & Controls */
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border-bright);
+    background: var(--panel-2);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .pill.live { color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.1); }
+  .pill.replay { color: #f59e0b; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
+  .pill.running { color: #22c55e; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
+  .pill.completed { color: #a855f7; border-color: rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.14); }
+  .pill.error { color: #f43f5e; border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.12); }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  }
+  .pulse-dot { animation: pulse 1.4s infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    border-radius: 7px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .field select, .field input[type="number"] {
+    background: transparent;
+    color: var(--text);
+    border: none;
+    outline: none;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .field select option { background: #111827; color: #e2e8f0; }
+  .field input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+
+  button {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border-bright);
+    background: var(--panel-2);
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  }
+  button:hover:not(:disabled) { background: #1e293b; border-color: #475569; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  button.primary:hover:not(:disabled) { background: #0369a1; }
+  button.danger { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.5); color: #fda4af; }
+  button.danger:hover:not(:disabled) { background: rgba(244, 63, 94, 0.28); }
+  button.amber { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+
+  /* Replay Bar */
+  #replay-bar {
+    display: none;
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.12), rgba(56, 189, 248, 0.08));
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+    padding: 8px 18px;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #replay-bar.active { display: flex; }
+  #replay-scrubber {
+    flex: 1;
+    min-width: 180px;
+    accent-color: var(--amber);
+    cursor: pointer;
+  }
+  .time-readout {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #fde68a;
+    min-width: 118px;
+    text-align: right;
+  }
+
+  /* Main Layout */
+  main {
+    flex: 1;
+    padding: 14px 18px 20px;
+    display: grid;
+    grid-template-columns: minmax(420px, 1.15fr) minmax(360px, 1fr);
+    gap: 14px;
+    max-width: 1680px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (max-width: 1080px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .card-head {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #cbd5e1;
+  }
+  .card-body { padding: 12px 14px; }
+
+  /* Stats Row */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 640px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat-value { font-family: var(--mono); font-size: 19px; font-weight: 700; margin-top: 2px; color: var(--text); }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* Topology SVG */
+  .topo-wrap {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    background: radial-gradient(circle at 50% 45%, #131f36 0%, #0b1120 75%);
+  }
+  #topo-svg { width: 100%; height: 100%; display: block; }
+  .topo-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(0, 0, 0, 0.15);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .legend-line { width: 18px; height: 2px; display: inline-block; }
+  .legend-line.dashed { border-top: 2px dashed var(--amber); height: 0; }
+
+  /* Bitfield Matrix */
+  .seg-toggle {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg-toggle button {
+    border: none;
+    background: transparent;
+    padding: 3px 9px;
+    font-size: 11px;
+    color: var(--muted);
+    border-radius: 4px;
+  }
+  .seg-toggle button.active { background: var(--panel-2); color: var(--text); }
+
+  .bf-rows { display: flex; flex-direction: column; gap: 8px; }
+  .bf-row {
+    display: grid;
+    grid-template-columns: 62px 1fr 56px;
+    align-items: center;
+    gap: 10px;
+  }
+  .bf-peer-label {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .bf-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .bf-cell {
+    width: 11px;
+    height: 13px;
+    border-radius: 2px;
+    background: #1e293b;
+    transition: background-color 0.2s, transform 0.2s;
+  }
+  .bf-cell.flash { transform: scale(1.35); box-shadow: 0 0 6px currentColor; }
+  .bf-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* Peer Table */
+  .peer-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .peer-table th {
+    text-align: left;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .peer-table td {
+    padding: 8px;
+    border-bottom: 1px solid rgba(31, 41, 55, 0.65);
+    vertical-align: middle;
+  }
+  .peer-table tr:last-child td { border-bottom: none; }
+  .bar-track {
+    width: 100%;
+    min-width: 80px;
+    height: 7px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+  .sha-badge {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+  }
+  .sha-ok { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+  .sha-bad { background: rgba(244, 63, 94, 0.16); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.4); }
+  .sha-wait { color: var(--muted); }
+  .tft-chip {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin: 1px 2px 1px 0;
+  }
+  .tft-reg { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
+  .tft-opt { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px dashed rgba(245, 158, 11, 0.45); }
+
+  /* Event Log */
+  .log-list {
+    height: 220px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 8px 12px;
+    background: #090e1a;
+  }
+  .log-item {
+    padding: 2px 0;
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid rgba(30, 41, 59, 0.35);
+  }
+  .log-ts { color: #64748b; flex-shrink: 0; }
+  .log-tag { font-weight: 700; flex-shrink: 0; min-width: 54px; }
+  .log-msg { color: #cbd5e1; word-break: break-word; }
+
+  .empty-state {
+    color: var(--muted);
+    text-align: center;
+    padding: 26px 14px;
+    font-size: 12.5px;
+  }
+
+  /* Drag-and-drop overlay */
+  #drop-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 17, 32, 0.86);
+    border: 3px dashed var(--amber);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fde68a;
+  }
+  #drop-overlay.show { display: flex; }
+
+  .meta-strip {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    padding: 6px 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .meta-strip strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<div id="drop-overlay">Drop p2p_trace_*.json to open Offline Replay</div>
+
+<header>
+  <div class="brand">
+    <h1>p2p-share Visualizer</h1>
+    <span id="mode-pill" class="pill">Detecting...</span>
+    <span id="status-pill" class="pill"><span class="dot"></span><span id="status-text">Idle</span></span>
+  </div>
+
+  <div class="controls">
+    <div id="live-controls" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+      <label class="field">File
+        <select id="cfg-size">
+          <option value="5">5 MB</option>
+          <option value="10">10 MB</option>
+          <option value="15" selected>15 MB</option>
+          <option value="25">25 MB</option>
+        </select>
+      </label>
+      <label class="field">Leechers
+        <select id="cfg-peers">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4" selected>4</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <label class="field" id="bw-field">BW
+        <select id="cfg-bw">
+          <option value="1mbit">1 Mbps</option>
+          <option value="2mbit" selected>2 Mbps</option>
+          <option value="5mbit">5 Mbps</option>
+        </select>
+      </label>
+      <label class="field" title="Enable BitTorrent Tit-for-Tat (10s regular / 30s optimistic)">
+        <input type="checkbox" id="cfg-tft" checked /> TFT
+      </label>
+      <button id="btn-start" class="primary">▶ Start Demo</button>
+      <button id="btn-stop" class="danger" disabled>■ Stop</button>
+    </div>
+
+    <button id="btn-export" disabled title="Export current run as JSON trace for offline replay">⬇ Export JSON</button>
+    <button id="btn-load" class="amber" title="Load a previously exported p2p_trace_*.json file">📂 Load Replay</button>
+    <input type="file" id="file-input" accept=".json,application/json" style="display:none" />
+  </div>
+</header>
+
+<div id="replay-bar">
+  <strong style="color:#fde68a; font-size:12px;">REPLAY</strong>
+  <button id="rpl-play" class="amber">▶ Play</button>
+  <button id="rpl-reset">⏮ Reset</button>
+  <label class="field">Speed
+    <select id="rpl-speed">
+      <option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option>
+      <option value="2">2x</option>
+      <option value="5">5x</option>
+      <option value="10">10x</option>
+    </select>
+  </label>
+  <input type="range" id="replay-scrubber" min="0" max="1000" value="0" />
+  <span id="rpl-time" class="time-readout">00:00.0 / 00:00.0</span>
+  <button id="rpl-exit" style="display:none;">Exit Replay</button>
+</div>
+
+<main>
+  <!-- Left Column: Topology + Bitfield Matrix -->
+  <div class="col">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Live Network Topology &amp; Tit-for-Tat Links</span>
+        <span id="topo-hint" style="font-size:11px; color:var(--muted);">Packets fly from sender → receiver</span>
+      </div>
+      <div class="topo-wrap">
+        <svg id="topo-svg" viewBox="0 0 680 360" preserveAspectRatio="xMidYMid meet"></svg>
+      </div>
+      <div class="topo-legend">
+        <span class="legend-item"><span class="legend-line" style="background:#334155;"></span>TCP Connected</span>
+        <span class="legend-item"><span class="legend-line" style="background:#22c55e; height:3px;"></span>TFT Regular Unchoked (10s)</span>
+        <span class="legend-item"><span class="legend-line dashed"></span>TFT Optimistic Unchoke (30s)</span>
+        <span class="legend-item"><span class="dot" style="background:#38bdf8;"></span>Chunk Transfer Pulse</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Chunk Bitfield Matrix (Rarest First &amp; P2P Sharing)</span>
+        <div class="seg-toggle">
+          <button id="bf-mode-source" class="active">By Source Peer</button>
+          <button id="bf-mode-rarity">By Rarity</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="bf-container" class="bf-rows">
+          <div class="empty-state">Start a demo or load a trace JSON to inspect chunk distribution.</div>
+        </div>
+      </div>
+      <div id="bf-legend" class="topo-legend"></div>
+    </div>
+  </div>
+
+  <!-- Right Column: Metrics + Peer Table + Event Log -->
+  <div class="col">
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-label">Elapsed</div>
+        <div class="stat-value" id="stat-elapsed">0.0s</div>
+        <div class="stat-sub" id="stat-mode-sub">—</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Chunks Verified</div>
+        <div class="stat-value" id="stat-chunks">0</div>
+        <div class="stat-sub" id="stat-chunks-sub">of 0 total</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">P2P Peer Share</div>
+        <div class="stat-value" id="stat-p2p-ratio" style="color:var(--green);">0%</div>
+        <div class="stat-sub" id="stat-p2p-sub">leecher-to-leecher</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">SHA-1 Integrity</div>
+        <div class="stat-value" id="stat-sha">0 / 0</div>
+        <div class="stat-sub" id="stat-sha-sub">waiting</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">Peers Progress, Rate &amp; SHA-1 Verification</span>
+        <span id="source-sha-label" style="font-family:var(--mono); font-size:11px; color:var(--muted);"></span>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <table class="peer-table">
+          <thead>
+            <tr>
+              <th>Peer</th>
+              <th>Progress</th>
+              <th>Rate</th>
+              <th>TFT Unchoking</th>
+              <th>SHA-1</th>
+            </tr>
+          </thead>
+          <tbody id="peer-tbody">
+            <tr><td colspan="5" class="empty-state">No active peers yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="meta-strip" id="meta-strip">
+        <span>File: <strong id="meta-file">—</strong></span>
+        <span>Chunk Size: <strong id="meta-csize">—</strong></span>
+        <span>TFT: <strong id="meta-tft">—</strong></span>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1;">
+      <div class="card-head">
+        <span class="card-title">Event Feed</span>
+        <div class="seg-toggle" id="log-filters">
+          <button data-filter="all" class="active">All</button>
+          <button data-filter="tft">TFT</button>
+          <button data-filter="chunk">Chunks</button>
+          <button data-filter="tracker">Tracker</button>
+        </div>
+      </div>
+      <div id="log-list" class="log-list">
+        <div class="empty-state">Events will stream here in real time.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const PEER_COLORS = {
+    tracker: "#94a3b8",
+    seed: "#a855f7",
+    p1: "#38bdf8",
+    p2: "#22c55e",
+    p3: "#f59e0b",
+    p4: "#f43f5e",
+    p5: "#14b8a6",
+  };
+  const RARITY_COLORS = {
+    1: "#f43f5e", // rarest!
+    2: "#f59e0b",
+    3: "#38bdf8",
+    4: "#22c55e",
+    5: "#14b8a6",
+  };
+
+  function peerColor(id) { return PEER_COLORS[id] || "#94a3b8"; }
+  function rarityColor(r) { return RARITY_COLORS[Math.min(5, Math.max(1, r || 1))] || "#14b8a6"; }
+  function fmtMs(ms) {
+    const s = Math.max(0, ms) / 1000;
+    const mins = Math.floor(s / 60);
+    const rem = (s % 60).toFixed(1).padStart(4, "0");
+    return `${String(mins).padStart(2, "0")}:${rem}`;
+  }
+  function shortSha(h) { return h ? h.slice(0, 10) + "…" : "—"; }
+
+  // -------------------------------------------------------------------------
+  // Application State
+  // -------------------------------------------------------------------------
+  let hasServer = false;
+  let serverInfo = { mode: "local", can_netns: false };
+  let isReplayMode = false;
+  let sse = null;
+
+  let bfColorMode = "source"; // "source" | "rarity"
+  let logFilter = "all";
+
+  // Live trace recorded client-side as well (enables instant export or replay)
+  let currentTrace = null;
+  let state = createEmptyState();
+
+  // Replay engine state
+  let replayTrace = null;
+  let replayPlaying = false;
+  let replayTimeMs = 0;
+  let replayMaxMs = 0;
+  let replaySpeed = 1.0;
+  let replayLastFrame = 0;
+  let replayNextIdx = 0;
+
+  // Topology pulse animations
+  let activePulses = [];
+  let nodePositions = {};
+
+  function createEmptyState() {
+    return {
+      status: "idle",
+      mode: "",
+      config: {},
+      metadata: {},
+      nodes: [],
+      peers: {},       // id -> { id, role, ip, port, chunks: {}, done, total, pct, rate, elapsed, sha1, regular: [], optimistic: [] }
+      edges: new Set(), // undirected "a|b"
+      registered: new Set(),
+      logs: [],
+      totalChunksReceived: 0,
+      p2pChunksReceived: 0,
+      lastTms: 0,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // DOM Refs
+  // -------------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const elModePill = $("mode-pill");
+  const elStatusPill = $("status-pill");
+  const elStatusText = $("status-text");
+  const elLiveControls = $("live-controls");
+  const elBwField = $("bw-field");
+  const btnStart = $("btn-start");
+  const btnStop = $("btn-stop");
+  const btnExport = $("btn-export");
+  const btnLoad = $("btn-load");
+  const fileInput = $("file-input");
+
+  const elReplayBar = $("replay-bar");
+  const btnRplPlay = $("rpl-play");
+  const btnRplReset = $("rpl-reset");
+  const selRplSpeed = $("rpl-speed");
+  const elScrubber = $("replay-scrubber");
+  const elRplTime = $("rpl-time");
+  const btnRplExit = $("rpl-exit");
+
+  const svg = $("topo-svg");
+  const elBfContainer = $("bf-container");
+  const elBfLegend = $("bf-legend");
+  const elPeerTbody = $("peer-tbody");
+  const elLogList = $("log-list");
+
+  // -------------------------------------------------------------------------
+  // State Mutation (Pure event reducer used by both Live SSE & Replay Engine)
+  // -------------------------------------------------------------------------
+  function initNodesFromMeta(nodes, metadata, config, mode) {
+    state = createEmptyState();
+    state.status = "running";
+    state.mode = mode || config.mode || "";
+    state.config = config || {};
+    state.metadata = metadata || {};
+    state.nodes = nodes || [];
+
+    const numChunks = metadata.num_chunks || 0;
+    for (const n of state.nodes) {
+      if (n.role === "tracker") continue;
+      const chunks = {};
+      if (n.role === "seeder") {
+        for (let i = 0; i < numChunks; i++) {
+          chunks[i] = { from: "seed", rarity: 1 };
+        }
+      }
+      state.peers[n.id] = {
+        id: n.id,
+        role: n.role,
+        ip: n.ip,
+        port: n.port,
+        chunks,
+        done: n.role === "seeder" ? numChunks : 0,
+        total: numChunks,
+        pct: n.role === "seeder" ? 100 : 0,
+        rate: 0,
+        elapsed: null,
+        sha1: n.role === "seeder" ? (metadata.source_sha1 || "") : "",
+        regular: [],
+        optimistic: [],
+      };
+    }
+    computeNodePositions();
+  }
+
+  function applyEvent(ev, opts = { animate: true }) {
+    if (!ev || !ev.type) return;
+    if (typeof ev.t_ms === "number" && ev.t_ms > state.lastTms) {
+      state.lastTms = ev.t_ms;
+    }
+
+    switch (ev.type) {
+      case "demo_started":
+        initNodesFromMeta(ev.nodes, ev.metadata, ev.config, ev.config?.mode);
+        pushLog(ev.t_ms || 0, "system", "tracker", `Demo started: ${ev.metadata?.file_size ? (ev.metadata.file_size / 1048576).toFixed(1) + " MB" : ""} (${ev.metadata?.num_chunks || 0} chunks)`);
+        break;
+
+      case "tracker_register":
+        state.registered.add(ev.peer_id);
+        pushLog(ev.t_ms || 0, "tracker", "tracker", `REGISTER ${ev.peer_id} (${ev.ip}:${ev.port}) • active=${ev.active}`);
+        break;
+
+      case "tracker_leave":
+        state.registered.delete(ev.peer_id);
+        pushLog(ev.t_ms || 0, "tracker", "tracker", `LEAVE ${ev.peer_id} • active=${ev.active}`);
+        break;
+
+      case "peer_connected": {
+        const key = [ev.peer_id, ev.remote_id].sort().join("|");
+        state.edges.add(key);
+        pushLog(ev.t_ms || 0, "tracker", ev.peer_id, `Connected to ${ev.remote_id}`);
+        break;
+      }
+
+      case "chunk_received": {
+        const p = state.peers[ev.peer_id];
+        if (p) {
+          p.chunks[ev.chunk_index] = { from: ev.from_peer, rarity: ev.rarity };
+          p.done = ev.done;
+          p.total = ev.total || p.total;
+          p.pct = p.total ? (p.done / p.total) * 100 : 0;
+        }
+        const key = [ev.peer_id, ev.from_peer].sort().join("|");
+        state.edges.add(key);
+        state.totalChunksReceived += 1;
+        if (ev.from_peer && ev.from_peer !== "seed") {
+          state.p2pChunksReceived += 1;
+        }
+        pushLog(ev.t_ms || 0, "chunk", ev.peer_id, `Chunk #${ev.chunk_index} (rarity=${ev.rarity}) ← ${ev.from_peer} [${ev.done}/${ev.total}]`);
+        if (opts.animate) {
+          spawnPulse(ev.from_peer, ev.peer_id, ev.chunk_index, ev.rarity);
+          flashBitfieldCell(ev.peer_id, ev.chunk_index);
+        }
+        break;
+      }
+
+      case "tft_cycle": {
+        const p = state.peers[ev.peer_id];
+        if (p) {
+          p.regular = ev.regular || [];
+          p.optimistic = ev.optimistic || [];
+        }
+        const regStr = (ev.regular || []).join(", ") || "none";
+        const optStr = (ev.optimistic || []).join(", ") || "none";
+        pushLog(ev.t_ms || 0, "tft", ev.peer_id, `[TFT] Regular: [${regStr}] | Optimistic: [${optStr}]`);
+        break;
+      }
+
+      case "tft_disabled":
+        pushLog(ev.t_ms || 0, "tft", ev.peer_id, `[TFT] Disabled (--no-tft)`);
+        break;
+
+      case "progress": {
+        const p = state.peers[ev.peer_id];
+        if (p) {
+          p.done = ev.done;
+          p.total = ev.total || p.total;
+          p.pct = ev.percent;
+          p.rate = ev.rate_mbps;
+        }
+        break;
+      }
+
+      case "peer_completed": {
+        const p = state.peers[ev.peer_id];
+        if (p) {
+          p.done = ev.done;
+          p.total = ev.total || p.total;
+          p.pct = 100;
+          p.elapsed = ev.elapsed_sec;
+          p.sha1 = ev.sha1;
+        }
+        const ok = state.metadata.source_sha1 && ev.sha1 === state.metadata.source_sha1;
+        pushLog(ev.t_ms || 0, "done", ev.peer_id, `COMPLETED in ${ev.elapsed_sec.toFixed(2)}s • SHA-1 ${ok ? "VERIFIED ✓" : shortSha(ev.sha1)}`);
+        break;
+      }
+
+      case "demo_completed":
+        state.status = "completed";
+        pushLog(ev.t_ms || 0, "done", "system", `All leechers completed in ${ev.total_elapsed_sec}s!`);
+        break;
+
+      case "demo_stopped":
+        if (state.status !== "completed") state.status = "idle";
+        break;
+
+      case "status":
+        state.status = ev.status || state.status;
+        break;
+
+      case "error":
+        state.status = "error";
+        pushLog(ev.t_ms || 0, "done", "error", ev.message || "Error");
+        break;
+    }
+  }
+
+  function pushLog(t_ms, category, actor, msg) {
+    state.logs.push({ t_ms, category, actor, msg });
+    if (state.logs.length > 400) state.logs.shift();
+  }
+
+  // -------------------------------------------------------------------------
+  // Topology Layout & Rendering (SVG)
+  // -------------------------------------------------------------------------
+  function computeNodePositions() {
+    nodePositions = {};
+    const W = 680, H = 360;
+    const tracker = state.nodes.find((n) => n.role === "tracker");
+    const peers = state.nodes.filter((n) => n.role !== "tracker");
+
+    if (tracker) {
+      nodePositions[tracker.id] = { x: W / 2, y: 46 };
+    }
+
+    const cx = W / 2;
+    const cy = 212;
+    const rx = 240;
+    const ry = 108;
+    const count = peers.length;
+    peers.forEach((n, idx) => {
+      // Place seeder at top-left or top of ring, leechers evenly around
+      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / Math.max(1, count);
+      nodePositions[n.id] = {
+        x: cx + rx * Math.cos(angle),
+        y: cy + ry * Math.sin(angle),
+      };
+    });
+  }
+
+  function spawnPulse(fromId, toId, chunkIndex, rarity) {
+    if (!nodePositions[fromId] || !nodePositions[toId]) return;
+    activePulses.push({
+      fromId,
+      toId,
+      chunkIndex,
+      color: bfColorMode === "rarity" ? rarityColor(rarity) : peerColor(fromId),
+      start: performance.now(),
+      duration: 600,
+    });
+    if (activePulses.length > 45) activePulses.shift();
+  }
+
+  function renderTopology() {
+    if (!state.nodes.length) {
+      svg.innerHTML = `<text x="340" y="180" text-anchor="middle" fill="#64748b" font-size="13">Start a demo or load a trace JSON to visualize the P2P swarm</text>`;
+      return;
+    }
+
+    let html = `<defs>
+      <marker id="arr-reg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e" />
+      </marker>
+      <marker id="arr-opt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+      </marker>
+    </defs>`;
+
+    // 1. Tracker registration lines (subtle dashed)
+    const tPos = nodePositions["tracker"];
+    if (tPos) {
+      for (const pid of state.registered) {
+        const pPos = nodePositions[pid];
+        if (!pPos) continue;
+        html += `<line x1="${tPos.x}" y1="${tPos.y + 18}" x2="${pPos.x}" y2="${pPos.y}" stroke="#1e293b" stroke-width="1.2" stroke-dasharray="3 4" />`;
+      }
+    }
+
+    // 2. Peer-to-peer TCP connection lines
+    for (const key of state.edges) {
+      const [a, b] = key.split("|");
+      const pa = nodePositions[a], pb = nodePositions[b];
+      if (!pa || !pb) continue;
+      html += `<line x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#273449" stroke-width="1.6" />`;
+    }
+
+    // 3. Directed Tit-for-Tat unchoke edges (curved slightly so A->B and B->A stay separate)
+    for (const p of Object.values(state.peers)) {
+      const from = nodePositions[p.id];
+      if (!from) continue;
+
+      const drawDirected = (targetId, isOpt) => {
+        const to = nodePositions[targetId];
+        if (!to) return;
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        // Trim endpoints to node radius + curve offset
+        const sx = from.x + ux * 28;
+        const sy = from.y + uy * 28;
+        const ex = to.x - ux * 32;
+        const ey = to.y - uy * 32;
+        const nx = -uy * 14, ny = ux * 14;
+        const cx = (sx + ex) / 2 + nx;
+        const cy = (sy + ey) / 2 + ny;
+        const stroke = isOpt ? "#f59e0b" : "#22c55e";
+        const dash = isOpt ? 'stroke-dasharray="6 4"' : "";
+        const marker = isOpt ? "url(#arr-opt)" : "url(#arr-reg)";
+        html += `<path d="M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}" fill="none" stroke="${stroke}" stroke-width="${isOpt ? 2.2 : 2}" stroke-opacity="0.82" ${dash} marker-end="${marker}" />`;
+      };
+
+      for (const tid of p.regular) drawDirected(tid, false);
+      for (const tid of p.optimistic) drawDirected(tid, true);
+    }
+
+    // 4. Layer for live animated chunk pulses
+    html += `<g id="pulse-layer"></g>`;
+
+    // 5. Nodes
+    for (const n of state.nodes) {
+      const pos = nodePositions[n.id];
+      if (!pos) continue;
+      const col = peerColor(n.id);
+
+      if (n.role === "tracker") {
+        html += `<g transform="translate(${pos.x},${pos.y})">
+          <rect x="-56" y="-18" width="112" height="36" rx="8" fill="#162033" stroke="#475569" stroke-width="1.6" />
+          <text x="0" y="-2" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="700">TRACKER</text>
+          <text x="0" y="12" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">${n.ip}:${n.port}</text>
+        </g>`;
+      } else {
+        const p = state.peers[n.id] || { pct: 0, rate: 0, elapsed: null };
+        const r = 24;
+        const circ = 2 * Math.PI * r;
+        const offset = circ * (1 - Math.min(100, p.pct) / 100);
+        const doneRing = p.pct >= 100 ? "#22c55e" : col;
+        html += `<g transform="translate(${pos.x},${pos.y})">
+          <circle r="${r}" fill="#111827" stroke="#1f2937" stroke-width="4" />
+          <circle r="${r}" fill="none" stroke="${doneRing}" stroke-width="4"
+            stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+            transform="rotate(-90)" stroke-linecap="round" />
+          <text x="0" y="-2" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700" font-family="monospace">${n.id}</text>
+          <text x="0" y="11" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">${n.role === "seeder" ? "SEED" : Math.round(p.pct) + "%"}</text>
+          <text x="0" y="38" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">${n.role === "seeder" ? n.ip : (p.elapsed ? p.elapsed.toFixed(1) + "s ✓" : p.rate.toFixed(1) + " Mbps")}</text>
+        </g>`;
+      }
+    }
+
+    svg.innerHTML = html;
+    renderPulsesFrame(performance.now());
+  }
+
+  function renderPulsesFrame(now) {
+    const layer = svg.querySelector("#pulse-layer");
+    if (!layer) return;
+    activePulses = activePulses.filter((p) => now - p.start < p.duration);
+    let out = "";
+    for (const p of activePulses) {
+      const a = nodePositions[p.fromId], b = nodePositions[p.toId];
+      if (!a || !b) continue;
+      const t = (now - p.start) / p.duration;
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const opacity = t > 0.85 ? (1 - t) / 0.15 : 1;
+      out += `<g opacity="${opacity.toFixed(2)}">
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${p.color}" />
+        <text x="${(x + 9).toFixed(1)}" y="${(y + 3).toFixed(1)}" fill="#f8fafc" font-size="9.5" font-family="monospace" font-weight="700">#${p.chunkIndex}</text>
+      </g>`;
+    }
+    layer.innerHTML = out;
+  }
+
+  function flashBitfieldCell(peerId, chunkIdx) {
+    const cell = elBfContainer.querySelector(`[data-cell="${peerId}:${chunkIdx}"]`);
+    if (!cell) return;
+    cell.classList.add("flash");
+    setTimeout(() => cell.classList.remove("flash"), 350);
+  }
+
+  // -------------------------------------------------------------------------
+  // Bitfield Matrix, Peer Table, Stats, Logs Rendering
+  // -------------------------------------------------------------------------
+  function renderBitfield() {
+    const peerList = Object.values(state.peers);
+    const numChunks = state.metadata.num_chunks || 0;
+    if (!peerList.length || !numChunks) {
+      elBfContainer.innerHTML = `<div class="empty-state">Start a demo or load a trace JSON to inspect chunk distribution.</div>`;
+      elBfLegend.innerHTML = "";
+      return;
+    }
+
+    let html = "";
+    for (const p of peerList) {
+      let cells = "";
+      for (let i = 0; i < numChunks; i++) {
+        const info = p.chunks[i];
+        let bg = "#1e293b";
+        let title = `Chunk #${i}: missing`;
+        if (info) {
+          bg = bfColorMode === "rarity" ? rarityColor(info.rarity) : peerColor(info.from);
+          title = `Chunk #${i} • from ${info.from} • rarity=${info.rarity}`;
+        }
+        cells += `<div class="bf-cell" data-cell="${p.id}:${i}" style="background:${bg};color:${bg};" title="${title}"></div>`;
+      }
+      html += `<div class="bf-row">
+        <span class="bf-peer-label"><span class="dot" style="background:${peerColor(p.id)}"></span>${p.id}</span>
+        <div class="bf-grid">${cells}</div>
+        <span class="bf-count">${p.done}/${numChunks}</span>
+      </div>`;
+    }
+    elBfContainer.innerHTML = html;
+
+    if (bfColorMode === "source") {
+      elBfLegend.innerHTML = peerList
+        .map((p) => `<span class="legend-item"><span class="dot" style="background:${peerColor(p.id)}"></span>from ${p.id}</span>`)
+        .join("");
+    } else {
+      elBfLegend.innerHTML = [1, 2, 3, 4, 5]
+        .map((r) => `<span class="legend-item"><span class="dot" style="background:${rarityColor(r)}"></span>rarity=${r}${r === 1 ? " (rarest)" : r === 5 ? "+" : ""}</span>`)
+        .join("");
+    }
+  }
+
+  function renderPeerTable() {
+    const peerList = Object.values(state.peers);
+    if (!peerList.length) {
+      elPeerTbody.innerHTML = `<tr><td colspan="5" class="empty-state">No active peers yet.</td></tr>`;
+      return;
+    }
+    const srcSha = state.metadata.source_sha1 || "";
+    $("source-sha-label").textContent = srcSha ? `Source SHA-1: ${shortSha(srcSha)}` : "";
+
+    elPeerTbody.innerHTML = peerList.map((p) => {
+      const col = peerColor(p.id);
+      const tftHtml = [
+        ...p.regular.map((id) => `<span class="tft-chip tft-reg">${id}</span>`),
+        ...p.optimistic.map((id) => `<span class="tft-chip tft-opt">${id}*</span>`),
+      ].join("") || `<span style="color:#475569;">—</span>`;
+
+      let shaHtml = `<span class="sha-wait">downloading…</span>`;
+      if (p.role === "seeder") {
+        shaHtml = `<span class="sha-badge sha-ok">SOURCE</span>`;
+      } else if (p.sha1) {
+        const ok = srcSha && p.sha1 === srcSha;
+        shaHtml = ok
+          ? `<span class="sha-badge sha-ok" title="${p.sha1}">VERIFIED ✓</span>`
+          : `<span class="sha-badge sha-bad" title="${p.sha1}">MISMATCH ✗</span>`;
+      }
+
+      const rateText = p.role === "seeder"
+        ? "seeding"
+        : (p.elapsed !== null ? `${p.elapsed.toFixed(2)}s` : `${p.rate.toFixed(2)} Mbps`);
+
+      return `<tr>
+        <td><span class="bf-peer-label"><span class="dot" style="background:${col}"></span>${p.id}</span></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, p.pct).toFixed(1)}%;background:${p.pct >= 100 ? "var(--green)" : col};"></div></div>
+            <span style="font-family:var(--mono);font-size:11px;min-width:44px;text-align:right;">${p.pct.toFixed(0)}%</span>
+          </div>
+        </td>
+        <td style="font-family:var(--mono);font-size:11.5px;">${rateText}</td>
+        <td>${tftHtml}</td>
+        <td>${shaHtml}</td>
+      </tr>`;
+    }).join("");
+  }
+
+  function renderStats() {
+    const leechers = Object.values(state.peers).filter((p) => p.role === "leecher");
+    const totalExpected = leechers.length * (state.metadata.num_chunks || 0);
+    const verifiedCount = leechers.filter((p) => p.sha1 && p.sha1 === state.metadata.source_sha1).length;
+    const p2pPct = state.totalChunksReceived > 0
+      ? Math.round((state.p2pChunksReceived / state.totalChunksReceived) * 100)
+      : 0;
+
+    $("stat-elapsed").textContent = `${(state.lastTms / 1000).toFixed(1)}s`;
+    $("stat-mode-sub").textContent = state.mode ? `${state.mode.toUpperCase()} mode` : "ready";
+    $("stat-chunks").textContent = String(state.totalChunksReceived);
+    $("stat-chunks-sub").textContent = `of ${totalExpected} total`;
+    $("stat-p2p-ratio").textContent = `${p2pPct}%`;
+    $("stat-p2p-sub").textContent = `${state.p2pChunksReceived} from peers`;
+    $("stat-sha").textContent = `${verifiedCount} / ${leechers.length}`;
+    $("stat-sha-sub").textContent = leechers.length && verifiedCount === leechers.length ? "all verified ✓" : "in progress";
+
+    $("meta-file").textContent = state.metadata.file_size
+      ? `${(state.metadata.file_size / 1048576).toFixed(1)} MB (${state.metadata.num_chunks} chunks)`
+      : "—";
+    $("meta-csize").textContent = state.metadata.chunk_size
+      ? `${Math.round(state.metadata.chunk_size / 1024)} KB`
+      : "—";
+    $("meta-tft").textContent = state.config.tft_enabled === undefined
+      ? "—"
+      : (state.config.tft_enabled ? `ON (${state.config.tft_interval || 10}s)` : "OFF (--no-tft)");
+
+    // Status pill
+    elStatusPill.className = "pill";
+    const st = state.status;
+    if (st === "running" || st === "starting") {
+      elStatusPill.classList.add("running");
+      elStatusPill.querySelector(".dot").classList.add("pulse-dot");
+    } else {
+      elStatusPill.querySelector(".dot").classList.remove("pulse-dot");
+      if (st === "completed") elStatusPill.classList.add("completed");
+      if (st === "error") elStatusPill.classList.add("error");
+    }
+    elStatusText.textContent = st;
+
+    if (!isReplayMode && hasServer) {
+      const busy = st === "running" || st === "starting";
+      btnStart.disabled = busy;
+      btnStop.disabled = !busy;
+      btnExport.disabled = !(currentTrace && currentTrace.events.length > 0);
+    }
+  }
+
+  function renderLogs() {
+    const items = state.logs.filter((l) => logFilter === "all" || l.category === logFilter);
+    if (!items.length) {
+      elLogList.innerHTML = `<div class="empty-state">No events matching filter.</div>`;
+      return;
+    }
+    const tail = items.slice(-150);
+    elLogList.innerHTML = tail.map((l) => `
+      <div class="log-item">
+        <span class="log-ts">[${fmtMs(l.t_ms)}]</span>
+        <span class="log-tag" style="color:${peerColor(l.actor)}">${l.actor}</span>
+        <span class="log-msg">${escapeHtml(l.msg)}</span>
+      </div>
+    `).join("");
+    elLogList.scrollTop = elLogList.scrollHeight;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderAll() {
+    renderTopology();
+    renderBitfield();
+    renderPeerTable();
+    renderStats();
+    renderLogs();
+  }
+
+  // Animation loop for flying chunk pulses + replay clock
+  function tick(now) {
+    if (isReplayMode && replayPlaying && replayTrace) {
+      const dt = (now - replayLastFrame) * replaySpeed;
+      replayLastFrame = now;
+      replayTimeMs = Math.min(replayMaxMs, replayTimeMs + dt);
+
+      let changed = false;
+      while (replayNextIdx < replayTrace.events.length && (replayTrace.events[replayNextIdx].t_ms || 0) <= replayTimeMs) {
+        applyEvent(replayTrace.events[replayNextIdx], { animate: true });
+        replayNextIdx++;
+        changed = true;
+      }
+      elScrubber.value = String(Math.round(replayTimeMs));
+      elRplTime.textContent = `${fmtMs(replayTimeMs)} / ${fmtMs(replayMaxMs)}`;
+      if (changed) renderAll();
+
+      if (replayTimeMs >= replayMaxMs) {
+        replayPlaying = false;
+        btnRplPlay.textContent = "▶ Play";
+      }
+    }
+    if (activePulses.length > 0) {
+      renderPulsesFrame(now);
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // -------------------------------------------------------------------------
+  // Live Mode (Server + SSE)
+  // -------------------------------------------------------------------------
+  async function initLiveOrOffline() {
+    if (location.protocol === "file:") {
+      enterOfflineOnlyUI();
+      return;
+    }
+    try {
+      const res = await fetch("/api/info", { cache: "no-store" });
+      if (!res.ok) throw new Error("no server");
+      serverInfo = await res.json();
+      hasServer = true;
+      elModePill.textContent = `LIVE • ${serverInfo.mode.toUpperCase()}`;
+      elModePill.className = "pill live";
+      elBwField.style.display = serverInfo.mode === "netns" ? "inline-flex" : "none";
+
+      await syncStateFromServer();
+      connectSSE();
+    } catch {
+      enterOfflineOnlyUI();
+    }
+  }
+
+  function enterOfflineOnlyUI() {
+    hasServer = false;
+    isReplayMode = true;
+    elModePill.textContent = "OFFLINE REPLAY";
+    elModePill.className = "pill replay";
+    elLiveControls.style.display = "none";
+    btnExport.style.display = "none";
+    elReplayBar.classList.add("active");
+    btnRplExit.style.display = "none";
+    renderAll();
+  }
+
+  async function syncStateFromServer() {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (!res.ok) return;
+    const snap = await res.json();
+    currentTrace = {
+      version: 1,
+      mode: snap.mode,
+      config: snap.config,
+      metadata: snap.metadata,
+      nodes: snap.nodes,
+      events: snap.events || [],
+    };
+    state = createEmptyState();
+    state.status = snap.status || "idle";
+    state.mode = snap.mode || serverInfo.mode;
+    for (const ev of (snap.events || [])) {
+      applyEvent(ev, { animate: false });
+    }
+    if (snap.status) state.status = snap.status;
+    renderAll();
+  }
+
+  function connectSSE() {
+    if (sse) sse.close();
+    sse = new EventSource("/events");
+    sse.onmessage = (e) => {
+      if (isReplayMode) return;
+      let ev;
+      try { ev = JSON.parse(e.data); } catch { return; }
+
+      if (ev.type === "demo_started") {
+        currentTrace = {
+          version: 1,
+          mode: ev.config?.mode || serverInfo.mode,
+          config: ev.config || {},
+          metadata: ev.metadata || {},
+          nodes: ev.nodes || [],
+          events: [ev],
+        };
+      } else if (currentTrace && ev.seq !== undefined) {
+        currentTrace.events.push(ev);
+      }
+
+      applyEvent(ev, { animate: true });
+      renderAll();
+    };
+  }
+
+  btnStart.addEventListener("click", async () => {
+    const bw = $("cfg-bw").value;
+    const body = {
+      file_size_mb: Number($("cfg-size").value),
+      num_leechers: Number($("cfg-peers").value),
+      seed_bw: bw,
+      peer_bw: bw,
+      dl_bw: "10mbit",
+      tft_enabled: $("cfg-tft").checked,
+      mode: serverInfo.mode,
+    };
+    state = createEmptyState();
+    state.status = "starting";
+    renderAll();
+    const res = await fetch("/api/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      applyEvent({ type: "error", message: err.message || "Failed to start" }, { animate: false });
+      renderAll();
+    }
+  });
+
+  btnStop.addEventListener("click", async () => {
+    await fetch("/api/stop", { method: "POST" });
+  });
+
+  btnExport.addEventListener("click", () => {
+    if (hasServer && !isReplayMode) {
+      window.location.href = "/api/export";
+      return;
+    }
+    if (!currentTrace) return;
+    const blob = new Blob([JSON.stringify(currentTrace, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `p2p_trace_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  // -------------------------------------------------------------------------
+  // Replay Mode (Load JSON + Play/Pause/Scrub)
+  // -------------------------------------------------------------------------
+  function loadReplayTrace(trace) {
+    if (!trace || !Array.isArray(trace.events)) {
+      alert("Invalid trace JSON file (missing events array).");
+      return;
+    }
+    replayTrace = trace;
+    isReplayMode = true;
+    replayPlaying = false;
+    replayTimeMs = 0;
+    replayNextIdx = 0;
+    replayMaxMs = trace.events.reduce((m, e) => Math.max(m, e.t_ms || 0), 0);
+
+    elModePill.textContent = "REPLAY MODE";
+    elModePill.className = "pill replay";
+    elLiveControls.style.display = "none";
+    elReplayBar.classList.add("active");
+    btnRplExit.style.display = hasServer ? "inline-flex" : "none";
+    elScrubber.max = String(Math.max(100, replayMaxMs));
+    elScrubber.value = "0";
+    btnRplPlay.textContent = "▶ Play";
+
+    seekReplay(0);
+    // Start playing immediately for smooth UX
+    toggleReplayPlay();
+  }
+
+  function seekReplay(targetMs) {
+    if (!replayTrace) return;
+    replayTimeMs = Math.max(0, Math.min(replayMaxMs, targetMs));
+    activePulses = [];
+    state = createEmptyState();
+    if (replayTrace.nodes && replayTrace.metadata) {
+      initNodesFromMeta(replayTrace.nodes, replayTrace.metadata, replayTrace.config, replayTrace.mode);
+    }
+    let idx = 0;
+    while (idx < replayTrace.events.length && (replayTrace.events[idx].t_ms || 0) <= replayTimeMs) {
+      applyEvent(replayTrace.events[idx], { animate: false });
+      idx++;
+    }
+    replayNextIdx = idx;
+    elScrubber.value = String(Math.round(replayTimeMs));
+    elRplTime.textContent = `${fmtMs(replayTimeMs)} / ${fmtMs(replayMaxMs)}`;
+    renderAll();
+  }
+
+  function toggleReplayPlay() {
+    if (!replayTrace) return;
+    if (replayTimeMs >= replayMaxMs) seekReplay(0);
+    replayPlaying = !replayPlaying;
+    replayLastFrame = performance.now();
+    btnRplPlay.textContent = replayPlaying ? "⏸ Pause" : "▶ Play";
+  }
+
+  btnRplPlay.addEventListener("click", toggleReplayPlay);
+  btnRplReset.addEventListener("click", () => {
+    replayPlaying = false;
+    btnRplPlay.textContent = "▶ Play";
+    seekReplay(0);
+  });
+  selRplSpeed.addEventListener("change", () => {
+    replaySpeed = Number(selRplSpeed.value) || 1;
+  });
+  elScrubber.addEventListener("input", () => {
+    seekReplay(Number(elScrubber.value));
+  });
+  btnRplExit.addEventListener("click", async () => {
+    replayPlaying = false;
+    isReplayMode = false;
+    elReplayBar.classList.remove("active");
+    elLiveControls.style.display = "flex";
+    elModePill.textContent = `LIVE • ${serverInfo.mode.toUpperCase()}`;
+    elModePill.className = "pill live";
+    await syncStateFromServer();
+  });
+
+  function readTraceFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        loadReplayTrace(parsed);
+      } catch (err) {
+        alert("Could not parse JSON trace: " + err);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  btnLoad.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files && fileInput.files[0]) {
+      readTraceFile(fileInput.files[0]);
+      fileInput.value = "";
+    }
+  });
+
+  // Drag & drop trace JSON anywhere on window
+  const dropOverlay = $("drop-overlay");
+  window.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropOverlay.classList.add("show");
+  });
+  window.addEventListener("dragleave", (e) => {
+    if (e.relatedTarget === null) dropOverlay.classList.remove("show");
+  });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropOverlay.classList.remove("show");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) readTraceFile(file);
+  });
+
+  // Toggle buttons (Bitfield mode & Log filter)
+  $("bf-mode-source").addEventListener("click", () => {
+    bfColorMode = "source";
+    $("bf-mode-source").classList.add("active");
+    $("bf-mode-rarity").classList.remove("active");
+    renderBitfield();
+  });
+  $("bf-mode-rarity").addEventListener("click", () => {
+    bfColorMode = "rarity";
+    $("bf-mode-rarity").classList.add("active");
+    $("bf-mode-source").classList.remove("active");
+    renderBitfield();
+  });
+  $("log-filters").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-filter]");
+    if (!btn) return;
+    logFilter = btn.dataset.filter;
+    for (const b of $("log-filters").querySelectorAll("button")) {
+      b.classList.toggle("active", b === btn);
+    }
+    renderLogs();
+  });
+
+  initLiveOrOffline();
+})();
+</script>
+</body>
+</html>
