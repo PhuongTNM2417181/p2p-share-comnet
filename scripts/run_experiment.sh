@@ -2,12 +2,11 @@
 # Automated Client-Server vs P2P benchmark runner in Linux network namespaces.
 #
 # Configurable via environment variables:
-#   FILE_SIZE_MB=20 US_MBPS=2 UI_MBPS=2 DMIN_MBPS=10 RUNS=3 PEER_COUNTS="1 2 3 4 5" \
-#   sudo -E ./scripts/run_experiment.sh
+#   sudo env FILE_SIZE_MB=20 US_MBPS=2 UI_MBPS=2 DMIN_MBPS=10 RUNS=3 PEER_COUNTS="1 2 3 4 5" ./scripts/run_experiment.sh
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
-    echo "Please run as root (sudo -E $0)" >&2
+    echo "Please run as root (sudo $0 or sudo env VAR=VAL $0)" >&2
     exit 1
 fi
 

@@ -63,13 +63,13 @@ sha1sum /tmp/p2p_demo/demo_15mb.bin /tmp/p2p_demo/p*_out.bin
 ### 2. Automated Benchmark (CS vs P2P) + Packet Capture
 
 ```bash
-sudo -E ./scripts/run_experiment.sh
+sudo ./scripts/run_experiment.sh
 ```
 
 Quick smoke test with smaller parameters:
 
 ```bash
-FILE_SIZE_MB=5 RUNS=1 PEER_COUNTS="1 2 3" sudo -E ./scripts/run_experiment.sh
+sudo env FILE_SIZE_MB=5 RUNS=1 PEER_COUNTS="1 2 3" ./scripts/run_experiment.sh
 ```
 
 Results are saved to `results/benchmark.csv`, and packets for `N=4, run=1` are captured to `pcap/p2p_4peers.pcap`.
@@ -96,12 +96,14 @@ sudo ./scripts/set_bw.sh ns_seed 2mbit 10mbit
 sudo ./scripts/set_bw.sh ns_p1   1mbit 10mbit
 
 # Upload from ns_seed -> ns_p1 should measure ~2 Mbps
-sudo ip netns exec ns_p1 iperf3 -s -1 &
-sudo ip netns exec ns_seed iperf3 -c 10.0.0.11 -t 5
+sudo ip netns exec ns_p1 iperf3 -s -1 >/dev/null 2>&1 &
+sleep 0.5
+sudo ip netns exec ns_seed iperf3 -c 10.0.0.11 -t 10
 
 # Upload from ns_p1 -> ns_seed should measure ~1 Mbps
-sudo ip netns exec ns_seed iperf3 -s -1 &
-sudo ip netns exec ns_p1 iperf3 -c 10.0.0.1 -t 5
+sudo ip netns exec ns_seed iperf3 -s -1 >/dev/null 2>&1 &
+sleep 0.5
+sudo ip netns exec ns_p1 iperf3 -c 10.0.0.1 -t 10
 ```
 
 ## Key Algorithms

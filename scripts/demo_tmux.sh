@@ -6,7 +6,7 @@
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
-    echo "Please run as root (sudo -E $0)" >&2
+    echo "Please run as root (sudo $0 or sudo env FILE_SIZE_MB=15 $0)" >&2
     exit 1
 fi
 
